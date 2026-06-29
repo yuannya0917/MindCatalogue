@@ -7,10 +7,12 @@
     "dev": "wxt",
     "build": "wxt build",
     "zip": "wxt zip",
-    "compile": "tsc --noEmit"
+    "compile": "tsc --noEmit",
+    "test": "vitest run --no-cache"
   },
   "devDependencies": {
     "typescript": "^5.5.4",
+    "vitest": "^2.1.1",
     "wxt": "^0.20.6"
   }
 }
