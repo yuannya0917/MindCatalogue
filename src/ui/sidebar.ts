@@ -1,5 +1,6 @@
 import { buildDirectoryTree, type DirectoryTreeNode } from "../core/tree";
-import { demoNodes } from "../mock/demo-nodes";
+import type { TreeNode } from "../core/types";
+import { isDoubaoPage, scrollDoubaoToNode } from "../adapters/doubao";
 import sidebarStyles from "./sidebar.css?raw";
 import sidebarTemplate from "./sidebar.html?raw";
 
@@ -16,7 +17,7 @@ export function createSidebar() {
 
   const shadow = host.attachShadow({ mode: "open" });
   shadow.append(createStyle(), createShell());
-  renderDemoTree(shadow);
+  renderTree(shadow, []);
 }
 
 function createShell() {
@@ -31,14 +32,22 @@ function createStyle() {
   return style;
 }
 
-function renderDemoTree(root: ShadowRoot) {
+function renderTree(root: ShadowRoot, nodes: TreeNode[]) {
   const treeContainer = root.querySelector(".tree");
 
   if (!(treeContainer instanceof HTMLElement)) {
     return;
   }
 
-  const { roots } = buildDirectoryTree(demoNodes);
+  if (nodes.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "暂无追问";
+    treeContainer.replaceChildren(empty);
+    return;
+  }
+
+  const { roots } = buildDirectoryTree(nodes);
   treeContainer.replaceChildren(...roots.map((node) => renderTreeNode(node)));
 }
 
@@ -64,6 +73,7 @@ function renderTreeNode(node: DirectoryTreeNode) {
   button.append(marker, text);
   button.addEventListener("click", () => {
     markActiveNode(button);
+    void scrollToSourceMessage(node);
   });
 
   item.append(button);
@@ -76,6 +86,18 @@ function renderTreeNode(node: DirectoryTreeNode) {
   }
 
   return item;
+}
+
+async function scrollToSourceMessage(node: DirectoryTreeNode) {
+  if (!isDoubaoPage()) {
+    return;
+  }
+
+  const didScroll = await scrollDoubaoToNode(node);
+
+  if (!didScroll) {
+    console.warn("[AI Catalogue] 未能定位豆包消息", node);
+  }
 }
 
 function markActiveNode(button: HTMLButtonElement) {
