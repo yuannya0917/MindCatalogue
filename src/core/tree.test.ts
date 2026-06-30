@@ -40,11 +40,10 @@ function createNode(id: string, parentId: string | null, order: number): TreeNod
     platform: "doubao",
     conversationId: "conversation",
     text: id,
+    textHash: `hash-${id}`,
     parentId,
     order,
-    anchorId: `anchor-${id}`,
     relationSource: "unknown",
-    isManual: false,
     collapsed: false,
     createdAt: order,
     updatedAt: order
