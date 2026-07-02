@@ -1,6 +1,7 @@
 import { buildDirectoryTree, type DirectoryTreeNode } from "../core/tree";
 import type { TreeNode } from "../core/types";
 import { isDoubaoPage, scrollDoubaoToNode } from "../adapters/doubao";
+import { startDoubaoCatalogue } from "../adapters/doubao-catalogue";
 import sidebarStyles from "./sidebar.css?raw";
 import sidebarTemplate from "./sidebar.html?raw";
 
@@ -18,6 +19,12 @@ export function createSidebar() {
   const shadow = host.attachShadow({ mode: "open" });
   shadow.append(createStyle(), createShell());
   renderTree(shadow, []);
+
+  startDoubaoCatalogue({
+    onNodesChange(nodes) {
+      renderTree(shadow, nodes);
+    }
+  });
 }
 
 function createShell() {

@@ -12,7 +12,10 @@ const SCROLL_SETTLE_MS = 220;
 
 /** 判断当前页面是否是豆包对话页。 */
 export function isDoubaoPage(location: Location = window.location) {
-  return location.hostname === "www.doubao.com" && location.pathname.startsWith("/chat/");
+  return (
+    location.hostname === "www.doubao.com" &&
+    (location.pathname === "/chat" || location.pathname.startsWith("/chat/"))
+  );
 }
 
 /** 从豆包对话页 URL 中提取 conversationId。 */
@@ -46,8 +49,11 @@ export async function scrollDoubaoToNode(
 
 /** 查找豆包页面当前可见/已加载的用户消息 DOM。 */
 export function getDoubaoUserMessageElements(root: ParentNode = document) {
-  return Array.from(root.querySelectorAll<HTMLElement>(MESSAGE_ID_SELECTOR))
-    .filter(isDoubaoUserMessageElement);
+  return getDoubaoMessageElements(root).filter(isDoubaoUserMessageElement);
+}
+
+export function getDoubaoMessageElements(root: ParentNode = document) {
+  return Array.from(root.querySelectorAll<HTMLElement>(MESSAGE_ID_SELECTOR));
 }
 
 /** 从豆包用户消息 DOM 中提取问题文本。 */
@@ -69,11 +75,33 @@ export function getDoubaoMessageScroller(root: ParentNode = document) {
 }
 
 /** 判断一个带 data-message-id 的消息 DOM 是否是用户发送的问题。 */
-function isDoubaoUserMessageElement(element: HTMLElement) {
+export function isDoubaoUserMessageElement(element: HTMLElement) {
   return (
     element.classList.contains("justify-end") ||
     Boolean(element.querySelector(USER_BUBBLE_SELECTOR))
   );
+}
+
+export function findPreviousDoubaoUserMessage(
+  message: HTMLElement,
+  root: ParentNode = document
+) {
+  const messages = getDoubaoMessageElements(root);
+  const messageIndex = messages.indexOf(message);
+
+  if (messageIndex <= 0) {
+    return null;
+  }
+
+  for (let index = messageIndex - 1; index >= 0; index -= 1) {
+    const candidate = messages[index];
+
+    if (candidate && isDoubaoUserMessageElement(candidate)) {
+      return candidate;
+    }
+  }
+
+  return null;
 }
 
 /** 在当前已加载的豆包用户消息里查找目标节点。 */

@@ -7,6 +7,9 @@ export default defineContentScript({
     "https://chat.openai.com/*"
   ],
   main() {
+    console.log("[AI Catalogue] content script boot", {
+      href: window.location.href
+    });
     createSidebar();
   }
 });
