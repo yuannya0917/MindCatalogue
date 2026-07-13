@@ -29,6 +29,7 @@ describe("selectBestMessageCandidate", () => {
   });
 });
 
+/** 创建用于匹配算法测试的候选消息元素。 */
 function createCandidate(
   label: string,
   order: number,

@@ -52,6 +52,7 @@ export function getDoubaoUserMessageElements(root: ParentNode = document) {
   return getDoubaoMessageElements(root).filter(isDoubaoUserMessageElement);
 }
 
+/** 查找豆包页面当前可见或已加载的全部消息 DOM。 */
 export function getDoubaoMessageElements(root: ParentNode = document) {
   return Array.from(root.querySelectorAll<HTMLElement>(MESSAGE_ID_SELECTOR));
 }
@@ -82,6 +83,7 @@ export function isDoubaoUserMessageElement(element: HTMLElement) {
   );
 }
 
+/** 从指定消息向前查找最近一条用户消息。 */
 export function findPreviousDoubaoUserMessage(
   message: HTMLElement,
   root: ParentNode = document

@@ -7,6 +7,7 @@ import sidebarTemplate from "./sidebar.html?raw";
 
 const SIDEBAR_HOST_ID = "ai-catalogue-sidebar-host";
 
+/** 创建目录侧边栏的 Shadow DOM，并订阅平台目录数据变化。 */
 export function createSidebar() {
   if (document.getElementById(SIDEBAR_HOST_ID)) {
     return;
@@ -21,24 +22,28 @@ export function createSidebar() {
   renderTree(shadow, []);
 
   startDoubaoCatalogue({
+    /** 收到目录节点变化后刷新侧边栏树。 */
     onNodesChange(nodes) {
       renderTree(shadow, nodes);
     }
   });
 }
 
+/** 从 HTML 模板创建侧边栏的 DOM 结构。 */
 function createShell() {
   const template = document.createElement("template");
   template.innerHTML = sidebarTemplate.trim();
   return template.content.cloneNode(true);
 }
 
+/** 创建隔离在 Shadow DOM 内的样式标签。 */
 function createStyle() {
   const style = document.createElement("style");
   style.textContent = sidebarStyles;
   return style;
 }
 
+/** 根据目录节点数据重新渲染整棵侧边栏树。 */
 function renderTree(root: ShadowRoot, nodes: TreeNode[]) {
   const treeContainer = root.querySelector(".tree");
 
@@ -58,6 +63,7 @@ function renderTree(root: ShadowRoot, nodes: TreeNode[]) {
   treeContainer.replaceChildren(...roots.map((node) => renderTreeNode(node)));
 }
 
+/** 渲染单个目录节点及其未折叠的子节点。 */
 function renderTreeNode(node: DirectoryTreeNode) {
   const item = document.createElement("section");
   item.className = "tree-node";
@@ -95,6 +101,7 @@ function renderTreeNode(node: DirectoryTreeNode) {
   return item;
 }
 
+/** 根据节点信息跳回原始对话消息，目前只在豆包页面生效。 */
 async function scrollToSourceMessage(node: DirectoryTreeNode) {
   if (!isDoubaoPage()) {
     return;
@@ -107,6 +114,7 @@ async function scrollToSourceMessage(node: DirectoryTreeNode) {
   }
 }
 
+/** 更新侧边栏中当前被点击的目录节点高亮状态。 */
 function markActiveNode(button: HTMLButtonElement) {
   const root = button.getRootNode();
 

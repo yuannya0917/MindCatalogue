@@ -8,6 +8,7 @@ export interface ConversationRecord {
   updatedAt: number;
 }
 
+/** 新增或更新会话元数据，保留首次创建时间并刷新更新时间。 */
 export async function upsertConversation(record: ConversationRecord) {
   const existing = await getConversation(record.platform, record.conversationId);
 
@@ -18,6 +19,7 @@ export async function upsertConversation(record: ConversationRecord) {
   });
 }
 
+/** 从本地扩展存储读取指定平台会话的元数据。 */
 export async function getConversation(
   platform: PlatformId,
   conversationId: string
@@ -27,6 +29,7 @@ export async function getConversation(
   );
 }
 
+/** 读取指定会话下已经捕获到的目录节点列表。 */
 export async function getConversationNodes(
   platform: PlatformId,
   conversationId: string
@@ -37,6 +40,7 @@ export async function getConversationNodes(
   );
 }
 
+/** 按节点 id 或平台消息 id 合并写入目录节点，并保持节点顺序稳定。 */
 export async function upsertConversationNode(node: TreeNode) {
   const nodes = await getConversationNodes(node.platform, node.conversationId);
   const existingIndex = nodes.findIndex((candidate) => {
@@ -72,6 +76,7 @@ export async function upsertConversationNode(node: TreeNode) {
   return nextNodes;
 }
 
+/** 生成会话元数据在本地存储中的键名。 */
 function getConversationKey(
   platform: PlatformId,
   conversationId: string
@@ -79,6 +84,7 @@ function getConversationKey(
   return `local:conversation:${platform}:${conversationId}`;
 }
 
+/** 生成会话目录节点列表在本地存储中的键名。 */
 function getNodesKey(
   platform: PlatformId,
   conversationId: string

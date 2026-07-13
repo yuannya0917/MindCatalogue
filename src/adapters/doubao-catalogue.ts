@@ -40,13 +40,16 @@ interface PendingUserMessage {
 }
 
 export interface DoubaoCatalogueController {
+  /** 停止页面监听和 DOM 观察，释放目录捕获控制器。 */
   disconnect(): void;
 }
 
 export interface StartDoubaoCatalogueOptions {
+  /** 当当前会话目录节点发生变化时通知 UI 重新渲染。 */
   onNodesChange(nodes: TreeNode[]): void;
 }
 
+/** 启动豆包目录捕获控制器，并返回可断开的生命周期句柄。 */
 export function startDoubaoCatalogue({
   onNodesChange
 }: StartDoubaoCatalogueOptions): DoubaoCatalogueController | null {
@@ -54,12 +57,14 @@ export function startDoubaoCatalogue({
   state.start();
 
   return {
+    /** 暴露给调用方的停止入口，用于卸载目录捕获控制器。 */
     disconnect() {
       state.stop();
     }
   };
 }
 
+/** 创建豆包目录捕获的内部状态机，负责扫描页面、捕获追问关系和提交节点。 */
 function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) {
   let currentConversationId: string | null = null;
   let pendingFollowUp: PendingFollowUp | null = null;
@@ -70,6 +75,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     void scan();
   });
 
+  /** 绑定页面事件和 DOM 观察器，并立即执行一次扫描。 */
   function start() {
     debug("start controller", {
       href: window.location.href,
@@ -85,12 +91,14 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     void scan();
   }
 
+  /** 解绑页面事件和 DOM 观察器，停止目录捕获。 */
   function stop() {
     debug("stop controller");
     document.removeEventListener("click", handleClick, true);
     observer.disconnect();
   }
 
+  /** 扫描当前豆包会话，捕获稳定的新增用户消息并同步目录节点。 */
   async function scan() {
     if (isScanning || !isDoubaoPage()) {
       return;
@@ -141,6 +149,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     }
   }
 
+  /** 捕获追问按钮点击，用于把下一条用户消息挂到上一轮问题下面。 */
   function handleClick(event: MouseEvent) {
     const target = event.target;
 
@@ -160,6 +169,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     void captureFollowUpFromButton(button);
   }
 
+  /** 从追问按钮所在的助手消息反推出父级用户问题节点。 */
   async function captureFollowUpFromButton(button: HTMLButtonElement) {
     const conversationId = getDoubaoConversationId();
 
@@ -208,6 +218,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     });
   }
 
+  /** 查找下一条尚未入库且文本稳定的用户消息，并暂存等待助手回答稳定。 */
   async function captureNextUserMessage(conversationId: string) {
     if (pendingUserMessage) {
       debug("pending user message already exists", {
@@ -274,6 +285,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     }
   }
 
+  /** 当助手回答已稳定时，把暂存的用户消息提交为目录节点。 */
   async function commitPendingMessageIfStable(conversationId: string) {
     if (
       !pendingUserMessage ||
@@ -332,6 +344,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     return true;
   }
 
+  /** 取出仍在有效期内的追问上下文，并清空这次待消费状态。 */
   function consumeValidPendingFollowUp(conversationId: string) {
     if (!pendingFollowUp) {
       return null;
@@ -346,6 +359,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     return followUp;
   }
 
+  /** 清理超时的追问上下文和待提交用户消息，避免旧状态污染新扫描。 */
   function expirePendingState() {
     const now = Date.now();
 
@@ -371,6 +385,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     }
   }
 
+  /** 清空所有跨扫描暂存状态，通常用于切换或离开会话。 */
   function resetPendingState() {
     pendingFollowUp = null;
     pendingUserMessage = null;
@@ -379,6 +394,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
   return { start, stop };
 }
 
+/** 等待一小段时间后再次读取消息，确认消息 id 和文本没有继续变化。 */
 async function collectStableUserMessage(element: HTMLElement) {
   const firstText = extractDoubaoUserMessageText(element);
   const firstId = element.dataset.messageId;
@@ -406,6 +422,7 @@ async function collectStableUserMessage(element: HTMLElement) {
   };
 }
 
+/** 判断用户消息之后的助手消息是否已经出现可操作按钮，表示回答基本完成。 */
 function isAssistantAfterUserStable(userMessage: HTMLElement) {
   const assistantMessage = findNextMessageElement(userMessage);
 
@@ -422,6 +439,7 @@ function isAssistantAfterUserStable(userMessage: HTMLElement) {
   );
 }
 
+/** 获取指定消息之后的下一条消息 DOM。 */
 function findNextMessageElement(message: HTMLElement) {
   const messages = getDoubaoMessageElements();
   const messageIndex = messages.indexOf(message);
@@ -433,6 +451,7 @@ function findNextMessageElement(message: HTMLElement) {
   return messages[messageIndex + 1] ?? null;
 }
 
+/** 从追问按钮向上或按位置查找对应的助手消息容器。 */
 function findAssistantMessageForFollowUpButton(button: HTMLButtonElement) {
   const closestMessage = button.closest<HTMLElement>("[data-message-id]");
 
@@ -443,6 +462,7 @@ function findAssistantMessageForFollowUpButton(button: HTMLButtonElement) {
   return findNearestAssistantMessageByPosition(button);
 }
 
+/** 在按钮附近按视觉位置查找最近的助手消息。 */
 function findNearestAssistantMessageByPosition(button: HTMLElement) {
   const buttonRect = button.getBoundingClientRect();
   const buttonCenterY = buttonRect.top + buttonRect.height / 2;
@@ -488,6 +508,7 @@ function findNearestAssistantMessageByPosition(button: HTMLElement) {
   return nearest.message;
 }
 
+/** 判断助手消息内是否出现重新生成按钮。 */
 function hasRegenerateButton(element: HTMLElement) {
   const didMatch = getButtonAccessibleTexts(element).some((text) =>
     text.includes("重新生成")
@@ -500,6 +521,7 @@ function hasRegenerateButton(element: HTMLElement) {
   return didMatch;
 }
 
+/** 判断助手消息内是否出现追问按钮。 */
 function hasFollowUpButton(element: HTMLElement) {
   const didMatch = getButtonAccessibleTexts(element).some((text) => text === "追问");
 
@@ -510,6 +532,7 @@ function hasFollowUpButton(element: HTMLElement) {
   return didMatch;
 }
 
+/** 判断助手消息内是否出现一组稳定的操作按钮。 */
 function hasActionButtonCluster(element: HTMLElement) {
   const buttons = getActionLikeButtons(element);
   const didMatch = buttons.length >= 3;
@@ -524,6 +547,7 @@ function hasActionButtonCluster(element: HTMLElement) {
   return didMatch;
 }
 
+/** 判断助手消息附近是否出现稳定操作按钮，用于兼容按钮不在消息容器内的布局。 */
 function hasStableActionNearMessage(message: HTMLElement) {
   const messageRect = message.getBoundingClientRect();
   const buttons = getActionLikeButtons(document);
@@ -573,6 +597,7 @@ function hasStableActionNearMessage(message: HTMLElement) {
   });
 }
 
+/** 收集看起来像消息操作区按钮的按钮元素，并排除插件自己的侧边栏按钮。 */
 function getActionLikeButtons(root: ParentNode) {
   return Array.from(root.querySelectorAll<HTMLButtonElement>("button")).filter(
     (button) => {
@@ -590,12 +615,14 @@ function getActionLikeButtons(root: ParentNode) {
   );
 }
 
+/** 获取指定元素内所有按钮的可访问文本。 */
 function getButtonAccessibleTexts(element: HTMLElement) {
   return Array.from(element.querySelectorAll<HTMLButtonElement>("button")).map(
     getButtonAccessibleText
   );
 }
 
+/** 合并按钮的 aria-label、title 和文本内容，得到稳定的可访问文本。 */
 function getButtonAccessibleText(button: HTMLButtonElement) {
   return [
     button.getAttribute("aria-label"),
@@ -607,6 +634,7 @@ function getButtonAccessibleText(button: HTMLButtonElement) {
     .trim();
 }
 
+/** 根据平台会话、平台消息 id 或文本指纹生成目录节点 id。 */
 function createNodeId(
   conversationId: string,
   sourceMessageId: string | null,
@@ -620,14 +648,17 @@ function createNodeId(
   return `${PLATFORM}:${conversationId}:${order}:${textHash.slice(0, 8)}`;
 }
 
+/** 判断当前会话 id 是否仍是豆包生成正式 id 前的本地临时 id。 */
 function isProvisionalConversationId(conversationId: string) {
   return conversationId === "local_id" || conversationId.startsWith("local_");
 }
 
+/** 等待指定毫秒数，用于给页面异步渲染和虚拟列表留出稳定时间。 */
 function wait(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+/** 输出豆包目录捕获调试日志，并统一添加模块前缀。 */
 function debug(message: string, data?: unknown) {
   if (data === undefined) {
     console.log(DEBUG_PREFIX, message);

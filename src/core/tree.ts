@@ -11,6 +11,7 @@ export interface BuildDirectoryTreeResult {
   cycleIds: string[];
 }
 
+/** 根据节点的 parentId 关系构建可渲染的目录树，并记录孤儿节点和环形引用。 */
 export function buildDirectoryTree(nodes: TreeNode[]): BuildDirectoryTreeResult {
   const sortedNodes = [...nodes].sort(compareTreeNodes);
   const nodeById = new Map<string, DirectoryTreeNode>();
@@ -53,6 +54,7 @@ export function buildDirectoryTree(nodes: TreeNode[]): BuildDirectoryTreeResult 
   };
 }
 
+/** 递归把子节点挂到父节点下，同时写入每个节点在树中的深度。 */
 function attachChildren(
   parentId: string | null,
   depth: number,
@@ -67,6 +69,7 @@ function attachChildren(
   }
 }
 
+/** 检查把 parentId 作为 nodeId 的父级是否会形成循环引用。 */
 function createsCycle(
   nodeId: string,
   parentId: string,
@@ -91,6 +94,7 @@ function createsCycle(
   return false;
 }
 
+/** 按会话顺序和创建时间稳定排序目录节点。 */
 function compareTreeNodes(left: TreeNode, right: TreeNode) {
   if (left.order !== right.order) {
     return left.order - right.order;

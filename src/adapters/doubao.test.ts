@@ -65,6 +65,7 @@ describe("extractDoubaoUserMessageText", () => {
   });
 });
 
+/** 创建模拟豆包消息 DOM 的轻量测试替身。 */
 function createMessageElement({
   messageId,
   isUser,
@@ -90,6 +91,7 @@ function createMessageElement({
   } as unknown as HTMLElement;
 }
 
+/** 创建可传给适配器 URL 解析函数的 Location 测试替身。 */
 function createLocation(url: string) {
   return new URL(url) as unknown as Location;
 }

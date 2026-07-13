@@ -34,6 +34,7 @@ describe("buildDirectoryTree", () => {
   });
 });
 
+/** 创建用于目录树单元测试的最小 TreeNode。 */
 function createNode(id: string, parentId: string | null, order: number): TreeNode {
   return {
     id,
