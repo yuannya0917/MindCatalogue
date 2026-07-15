@@ -8,6 +8,7 @@ import {
   isDoubaoPage
 } from "./doubao";
 import {
+  getConversation,
   getConversationNodes,
   upsertConversation,
   upsertConversationNode
@@ -20,6 +21,7 @@ const FOLLOW_UP_TTL_MS = 5 * 60 * 1000;
 const PENDING_MESSAGE_TTL_MS = 2 * 60 * 1000;
 const MESSAGE_SETTLE_MS = 500;
 const DEBUG_PREFIX = "[AI Catalogue][Doubao]";
+const TRACKING_ORIGIN = "created-with-extension";
 
 interface PendingFollowUp {
   parentNodeId: string;
@@ -69,6 +71,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
   let currentConversationId: string | null = null;
   let pendingFollowUp: PendingFollowUp | null = null;
   let pendingUserMessage: PendingUserMessage | null = null;
+  let observedProvisionalConversation = false;
   let isScanning = false;
 
   const observer = new MutationObserver(() => {
@@ -110,6 +113,16 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
       const conversationId = getDoubaoConversationId();
 
       if (!conversationId || isProvisionalConversationId(conversationId)) {
+        if (conversationId && isProvisionalConversationId(conversationId)) {
+          observedProvisionalConversation = true;
+          debug("observe provisional conversation creation", {
+            conversationId
+          });
+        } else if (observedProvisionalConversation) {
+          debug("cancel provisional conversation tracking");
+          observedProvisionalConversation = false;
+        }
+
         debug("skip scan without final conversation id", {
           href: window.location.href,
           conversationId
@@ -119,6 +132,15 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
         return;
       }
 
+      const existingConversation = await getConversation(
+        PLATFORM,
+        conversationId
+      );
+      const wasCreatedWithExtension =
+        existingConversation?.trackingOrigin === TRACKING_ORIGIN;
+      const shouldTrack =
+        wasCreatedWithExtension || observedProvisionalConversation;
+
       if (conversationId !== currentConversationId) {
         debug("conversation changed", {
           previousConversationId: currentConversationId,
@@ -126,16 +148,29 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
         });
         currentConversationId = conversationId;
         resetPendingState();
-        onNodesChange(await getConversationNodes(PLATFORM, conversationId));
+        onNodesChange(
+          shouldTrack
+            ? await getConversationNodes(PLATFORM, conversationId)
+            : []
+        );
+      }
+
+      if (!shouldTrack) {
+        debug("skip conversation not created with extension", {
+          conversationId
+        });
+        return;
       }
 
       await upsertConversation({
         platform: PLATFORM,
         conversationId,
         url: window.location.href,
+        trackingOrigin: TRACKING_ORIGIN,
         createdAt: Date.now(),
         updatedAt: Date.now()
       });
+      observedProvisionalConversation = false;
 
       let didCommit = false;
 
@@ -175,6 +210,16 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
 
     if (!conversationId) {
       debug("ignore follow-up click without conversation id");
+      return;
+    }
+
+    const conversation = await getConversation(PLATFORM, conversationId);
+
+    if (conversation?.trackingOrigin !== TRACKING_ORIGIN) {
+      debug("ignore follow-up click in untracked conversation", {
+        conversationId
+      });
+      pendingFollowUp = null;
       return;
     }
 

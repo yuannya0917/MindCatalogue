@@ -4,6 +4,8 @@ export interface ConversationRecord {
   platform: PlatformId;
   conversationId: string;
   url: string;
+  /** 只有插件亲眼观察到创建流程的会话才允许生成目录。 */
+  trackingOrigin?: "created-with-extension";
   createdAt: number;
   updatedAt: number;
 }
