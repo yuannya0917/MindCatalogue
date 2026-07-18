@@ -190,22 +190,25 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
   function handleClick(event: MouseEvent) {
     const target = event.target;
 
-    if (!(target instanceof HTMLElement)) {
+    if (!(target instanceof Element)) {
       return;
     }
 
-    const button = target.closest("button");
+    const followUpControl = findFollowUpControl(target);
 
-    if (!button || button.textContent?.trim() !== "追问") {
+    if (!followUpControl) {
       return;
     }
 
-    debug("follow-up button clicked");
-    void captureFollowUpFromButton(button);
+    debug("follow-up control clicked", {
+      tagName: followUpControl.tagName,
+      className: followUpControl.className
+    });
+    void captureFollowUpFromControl(followUpControl);
   }
 
-  /** 从追问按钮所在的助手消息反推出父级用户问题节点。 */
-  async function captureFollowUpFromButton(button: HTMLButtonElement) {
+  /** 从追问控件所在的助手消息反推出父级用户问题节点。 */
+  async function captureFollowUpFromControl(control: HTMLElement) {
     const conversationId = getDoubaoConversationId();
 
     if (!conversationId) {
@@ -223,10 +226,13 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
       return;
     }
 
-    const assistantMessage = findAssistantMessageForFollowUpButton(button);
+    const assistantMessage = findAssistantMessageForFollowUpControl(control);
 
     if (!assistantMessage) {
-      debug("follow-up click has no assistant message container");
+      debug("follow-up click has no assistant message container", {
+        control: describeElement(control),
+        loadedMessageCount: getDoubaoMessageElements().length
+      });
       pendingFollowUp = null;
       return;
     }
@@ -416,6 +422,34 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
   return { start, stop };
 }
 
+/**
+ * 豆包的追问控件可能是 div，也可能点击到内部 svg；沿祖先向上查找，
+ * 避免依赖带构建哈希的 toolItem class 名。
+ */
+function findFollowUpControl(target: Element) {
+  let current: Element | null = target;
+
+  for (let depth = 0; current && depth < 6; depth += 1) {
+    if (current instanceof HTMLElement) {
+      const accessibleNames = [
+        current.getAttribute("aria-label"),
+        current.getAttribute("title"),
+        current.textContent
+      ]
+        .filter((value): value is string => Boolean(value))
+        .map((value) => value.trim());
+
+      if (accessibleNames.includes("追问")) {
+        return current;
+      }
+    }
+
+    current = current.parentElement;
+  }
+
+  return null;
+}
+
 /** 等待一小段时间后再次读取消息，确认消息 id 和文本没有继续变化。 */
 async function collectStableUserMessage(element: HTMLElement) {
   const firstText = extractDoubaoUserMessageText(element);
@@ -480,15 +514,89 @@ function findNextMessageElement(message: HTMLElement) {
   return messages[messageIndex + 1] ?? null;
 }
 
-/** 从追问按钮向上或按位置查找对应的助手消息容器。 */
-function findAssistantMessageForFollowUpButton(button: HTMLButtonElement) {
-  const closestMessage = button.closest<HTMLElement>("[data-message-id]");
+/** 从追问控件向上或按位置查找对应的助手消息容器。 */
+function findAssistantMessageForFollowUpControl(control: HTMLElement) {
+  const closestMessage = control.closest<HTMLElement>("[data-message-id]");
 
   if (closestMessage && !isDoubaoUserMessageElement(closestMessage)) {
     return closestMessage;
   }
 
-  return findNearestAssistantMessageByPosition(button);
+  const structuralMessage = findAssistantMessageByLocalStructure(control);
+
+  if (structuralMessage) {
+    debug("matched assistant message by local DOM structure", {
+      assistantSourceMessageId: structuralMessage.dataset.messageId ?? null
+    });
+    return structuralMessage;
+  }
+
+  return findNearestAssistantMessageByPosition(control);
+}
+
+/**
+ * 工具栏经常与回答消息互为兄弟节点。逐层检查控件之前的兄弟分支，
+ * 以及只包含少量消息的局部祖先，避免退化为从整个对话中猜测。
+ */
+function findAssistantMessageByLocalStructure(control: HTMLElement) {
+  let branch: HTMLElement | null = control;
+
+  for (let depth = 0; branch && depth < 8; depth += 1) {
+    let sibling = branch.previousElementSibling;
+
+    while (sibling) {
+      const assistantMessage = findLastAssistantMessage(sibling);
+
+      if (assistantMessage) {
+        return assistantMessage;
+      }
+
+      sibling = sibling.previousElementSibling;
+    }
+
+    const parentElement: HTMLElement | null = branch.parentElement;
+
+    if (!parentElement) {
+      break;
+    }
+
+    const localMessages = getDoubaoMessageElements(parentElement);
+
+    if (localMessages.length > 0 && localMessages.length <= 2) {
+      const precedingAssistant = [...localMessages]
+        .filter((message) => !isDoubaoUserMessageElement(message))
+        .filter((message) =>
+          Boolean(
+            message.compareDocumentPosition(control) &
+              Node.DOCUMENT_POSITION_FOLLOWING
+          )
+        )
+        .at(-1);
+
+      if (precedingAssistant) {
+        return precedingAssistant;
+      }
+    }
+
+    branch = parentElement;
+  }
+
+  return null;
+}
+
+/** 返回一个 DOM 分支中最后出现的 assistant 消息。 */
+function findLastAssistantMessage(root: Element) {
+  const directMessage = root.matches("[data-message-id]")
+    ? root as HTMLElement
+    : null;
+
+  if (directMessage && !isDoubaoUserMessageElement(directMessage)) {
+    return directMessage;
+  }
+
+  return getDoubaoMessageElements(root)
+    .filter((message) => !isDoubaoUserMessageElement(message))
+    .at(-1) ?? null;
 }
 
 /** 在按钮附近按视觉位置查找最近的助手消息。 */
@@ -644,6 +752,25 @@ function isProvisionalConversationId(conversationId: string) {
 /** 等待指定毫秒数，用于给页面异步渲染和虚拟列表留出稳定时间。 */
 function wait(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+/** 把元素的关键调试信息转换为可跨扩展消息传输的普通对象。 */
+function describeElement(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+
+  return {
+    tagName: element.tagName,
+    className: element.className,
+    text: element.textContent?.trim() ?? "",
+    rect: {
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+      left: rect.left,
+      width: rect.width,
+      height: rect.height
+    }
+  };
 }
 
 /** 把豆包采集状态转发到扩展后台调试台。 */
