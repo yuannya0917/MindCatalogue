@@ -7,13 +7,16 @@ describe("buildDirectoryTree", () => {
     const result = buildDirectoryTree([
       createNode("root", null, 1),
       createNode("child", "root", 2),
-      createNode("sibling", null, 3)
+      createNode("grandchild", "child", 3),
+      createNode("sibling", null, 4)
     ]);
 
     expect(result.roots.map((node) => node.id)).toEqual(["root", "sibling"]);
     expect(result.roots[0]?.children.map((node) => node.id)).toEqual(["child"]);
     expect(result.roots[0]?.depth).toBe(0);
     expect(result.roots[0]?.children[0]?.depth).toBe(1);
+    expect(result.roots[0]?.children[0]?.children[0]?.id).toBe("grandchild");
+    expect(result.roots[0]?.children[0]?.children[0]?.depth).toBe(2);
   });
 
   it("promotes orphan nodes to roots", () => {

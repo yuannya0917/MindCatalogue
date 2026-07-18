@@ -14,13 +14,13 @@ import {
   upsertConversationNode
 } from "../core/catalogue-storage";
 import { hashText } from "../core/text";
+import { sendExtensionLog } from "../core/extension-log";
 import type { RelationSource, TreeNode } from "../core/types";
 
 const PLATFORM = "doubao";
 const FOLLOW_UP_TTL_MS = 5 * 60 * 1000;
 const PENDING_MESSAGE_TTL_MS = 2 * 60 * 1000;
 const MESSAGE_SETTLE_MS = 500;
-const DEBUG_PREFIX = "[AI Catalogue][Doubao]";
 const TRACKING_ORIGIN = "created-with-extension";
 
 interface PendingFollowUp {
@@ -119,10 +119,9 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
             conversationId
           });
         } else if (observedProvisionalConversation) {
-          debug("cancel provisional conversation tracking");
           observedProvisionalConversation = false;
+          debug("cancel provisional conversation tracking");
         }
-
         debug("skip scan without final conversation id", {
           href: window.location.href,
           conversationId
@@ -142,17 +141,20 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
         wasCreatedWithExtension || observedProvisionalConversation;
 
       if (conversationId !== currentConversationId) {
-        debug("conversation changed", {
-          previousConversationId: currentConversationId,
-          conversationId
-        });
+        const previousConversationId = currentConversationId;
         currentConversationId = conversationId;
         resetPendingState();
-        onNodesChange(
-          shouldTrack
-            ? await getConversationNodes(PLATFORM, conversationId)
-            : []
-        );
+        const nodes = shouldTrack
+          ? await getConversationNodes(PLATFORM, conversationId)
+          : [];
+
+        debug("conversation changed", {
+          previousConversationId,
+          conversationId,
+          shouldTrack,
+          nodes
+        });
+        onNodesChange(nodes);
       }
 
       if (!shouldTrack) {
@@ -198,9 +200,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
       return;
     }
 
-    debug("follow-up button clicked", {
-      text: button.textContent?.trim()
-    });
+    debug("follow-up button clicked");
     void captureFollowUpFromButton(button);
   }
 
@@ -235,9 +235,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     const userSourceMessageId = userMessage?.dataset.messageId;
 
     if (!userSourceMessageId) {
-      debug("follow-up click has no previous user message", {
-        assistantSourceMessageId: assistantMessage.dataset.messageId ?? null
-      });
+      debug("follow-up click has no previous user message");
       pendingFollowUp = null;
       return;
     }
@@ -258,18 +256,13 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
       conversationId,
       parentNodeId,
       parentNodeFound: Boolean(parentNode),
-      userSourceMessageId,
-      assistantSourceMessageId: assistantMessage.dataset.messageId ?? null
+      userSourceMessageId
     });
   }
 
   /** 查找下一条尚未入库且文本稳定的用户消息，并暂存等待助手回答稳定。 */
   async function captureNextUserMessage(conversationId: string) {
     if (pendingUserMessage) {
-      debug("pending user message already exists", {
-        sourceMessageId: pendingUserMessage.sourceMessageId,
-        text: pendingUserMessage.text
-      });
       return;
     }
 
@@ -283,12 +276,6 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     );
     const userElements = getDoubaoUserMessageElements();
 
-    debug("scan user messages", {
-      conversationId,
-      totalUserMessages: userElements.length,
-      knownUserMessages: knownSourceMessageIds.size
-    });
-
     for (const [index, element] of userElements.entries()) {
       const sourceMessageId = element.dataset.messageId;
 
@@ -299,9 +286,6 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
       const stableMessage = await collectStableUserMessage(element);
 
       if (!stableMessage) {
-        debug("skip unstable user message", {
-          sourceMessageId
-        });
         continue;
       }
 
@@ -340,7 +324,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     }
 
     if (!pendingUserMessage.element.isConnected) {
-      debug("discard pending user message because element disconnected", {
+      debug("discard disconnected pending user message", {
         sourceMessageId: pendingUserMessage.sourceMessageId
       });
       pendingUserMessage = null;
@@ -348,10 +332,6 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     }
 
     if (!isAssistantAfterUserStable(pendingUserMessage.element)) {
-      debug("pending user message waits for stable assistant", {
-        sourceMessageId: pendingUserMessage.sourceMessageId,
-        text: pendingUserMessage.text
-      });
       return false;
     }
 
@@ -380,10 +360,8 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
     pendingFollowUp = null;
     pendingUserMessage = null;
     debug("commit tree node", {
-      id: node.id,
-      text: node.text,
-      parentId: node.parentId,
-      nodeCount: nodes.length
+      node,
+      nodes
     });
     onNodesChange(nodes);
     return true;
@@ -423,8 +401,7 @@ function createDoubaoCatalogueState(onNodesChange: (nodes: TreeNode[]) => void) 
       now - pendingUserMessage.createdAt > PENDING_MESSAGE_TTL_MS
     ) {
       debug("expire pending user message", {
-        sourceMessageId: pendingUserMessage.sourceMessageId,
-        text: pendingUserMessage.text
+        sourceMessageId: pendingUserMessage.sourceMessageId
       });
       pendingUserMessage = null;
     }
@@ -472,16 +449,23 @@ function isAssistantAfterUserStable(userMessage: HTMLElement) {
   const assistantMessage = findNextMessageElement(userMessage);
 
   if (!assistantMessage) {
-    debug("no assistant message after pending user message");
     return false;
   }
 
-  return (
+  const isStable = (
     hasRegenerateButton(assistantMessage) ||
     hasFollowUpButton(assistantMessage) ||
     hasActionButtonCluster(assistantMessage) ||
     hasStableActionNearMessage(assistantMessage)
   );
+
+  if (isStable) {
+    debug("assistant response stable", {
+      assistantSourceMessageId: assistantMessage.dataset.messageId ?? null
+    });
+  }
+
+  return isStable;
 }
 
 /** 获取指定消息之后的下一条消息 DOM。 */
@@ -539,57 +523,27 @@ function findNearestAssistantMessageByPosition(button: HTMLElement) {
   const nearest = candidates[0];
 
   if (!nearest || nearest.verticalDistance > 240) {
-    debug("no assistant message near follow-up button", {
-      candidateCount: candidates.length,
-      nearestDistance: nearest?.verticalDistance ?? null
-    });
     return null;
   }
 
-  debug("matched assistant message by follow-up button position", {
-    assistantSourceMessageId: nearest.message.dataset.messageId ?? null,
-    verticalDistance: nearest.verticalDistance
-  });
   return nearest.message;
 }
 
 /** 判断助手消息内是否出现重新生成按钮。 */
 function hasRegenerateButton(element: HTMLElement) {
-  const didMatch = getButtonAccessibleTexts(element).some((text) =>
+  return getButtonAccessibleTexts(element).some((text) =>
     text.includes("重新生成")
   );
-
-  if (didMatch) {
-    debug("stable assistant matched regenerate button");
-  }
-
-  return didMatch;
 }
 
 /** 判断助手消息内是否出现追问按钮。 */
 function hasFollowUpButton(element: HTMLElement) {
-  const didMatch = getButtonAccessibleTexts(element).some((text) => text === "追问");
-
-  if (didMatch) {
-    debug("stable assistant matched follow-up button");
-  }
-
-  return didMatch;
+  return getButtonAccessibleTexts(element).some((text) => text === "追问");
 }
 
 /** 判断助手消息内是否出现一组稳定的操作按钮。 */
 function hasActionButtonCluster(element: HTMLElement) {
-  const buttons = getActionLikeButtons(element);
-  const didMatch = buttons.length >= 3;
-
-  if (didMatch) {
-    debug("stable assistant matched action button cluster", {
-      buttonCount: buttons.length,
-      texts: buttons.map(getButtonAccessibleText)
-    });
-  }
-
-  return didMatch;
+  return getActionLikeButtons(element).length >= 3;
 }
 
 /** 判断助手消息附近是否出现稳定操作按钮，用于兼容按钮不在消息容器内的布局。 */
@@ -609,10 +563,6 @@ function hasStableActionNearMessage(message: HTMLElement) {
   });
 
   if (nearbyButtons.length >= 3) {
-    debug("stable assistant matched nearby action button cluster", {
-      buttonCount: nearbyButtons.length,
-      texts: nearbyButtons.map(getButtonAccessibleText)
-    });
     return true;
   }
 
@@ -630,13 +580,6 @@ function hasStableActionNearMessage(message: HTMLElement) {
       buttonRect.bottom >= messageRect.top &&
       buttonRect.left <= messageRect.right &&
       buttonRect.right >= messageRect.left;
-
-    if (isNearBelowMessage) {
-      debug("stable assistant matched nearby action button", {
-        text,
-        verticalDistance
-      });
-    }
 
     return isNearBelowMessage;
   });
@@ -703,12 +646,7 @@ function wait(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-/** 输出豆包目录捕获调试日志，并统一添加模块前缀。 */
+/** 把豆包采集状态转发到扩展后台调试台。 */
 function debug(message: string, data?: unknown) {
-  if (data === undefined) {
-    console.log(DEBUG_PREFIX, message);
-    return;
-  }
-
-  console.log(DEBUG_PREFIX, message, data);
+  sendExtensionLog("Doubao", message, data);
 }

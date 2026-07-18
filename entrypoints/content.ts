@@ -1,4 +1,5 @@
 import { createSidebar } from "../src/ui/sidebar";
+import { sendExtensionLog } from "../src/core/extension-log";
 
 export default defineContentScript({
   matches: [
@@ -8,7 +9,7 @@ export default defineContentScript({
   ],
   /** 启动内容脚本，并把目录侧边栏挂载到当前页面。 */
   main() {
-    console.log("[AI Catalogue] content script boot", {
+    sendExtensionLog("Content", "content script boot", {
       href: window.location.href
     });
     createSidebar();

@@ -2,6 +2,7 @@ import { buildDirectoryTree, type DirectoryTreeNode } from "../core/tree";
 import type { TreeNode } from "../core/types";
 import { isDoubaoPage, scrollDoubaoToNode } from "../adapters/doubao";
 import { startDoubaoCatalogue } from "../adapters/doubao-catalogue";
+import { sendExtensionLog } from "../core/extension-log";
 import sidebarStyles from "./sidebar.css?raw";
 import sidebarTemplate from "./sidebar.html?raw";
 
@@ -67,7 +68,8 @@ function renderTree(root: ShadowRoot, nodes: TreeNode[]) {
 function renderTreeNode(node: DirectoryTreeNode) {
   const item = document.createElement("section");
   item.className = "tree-node";
-  item.style.setProperty("--depth", String(node.depth));
+  item.dataset.depth = String(node.depth);
+  item.style.setProperty("--tree-indent", `${node.depth * 16}px`);
 
   const button = document.createElement("button");
   button.className = "tree-node-button";
@@ -110,7 +112,7 @@ async function scrollToSourceMessage(node: DirectoryTreeNode) {
   const didScroll = await scrollDoubaoToNode(node);
 
   if (!didScroll) {
-    console.warn("[AI Catalogue] 未能定位豆包消息", node);
+    sendExtensionLog("Sidebar", "未能定位豆包消息", node, "warn");
   }
 }
 

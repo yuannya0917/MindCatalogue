@@ -49,6 +49,7 @@ h2 {
 
 .tree-node {
   display: block;
+  --tree-indent: 0px;
 }
 
 .tree-node-button {
@@ -64,7 +65,7 @@ h2 {
   color: #111827;
   cursor: pointer;
   font: inherit;
-  padding: 6px 8px 6px calc(8px + var(--depth) * 14px);
+  padding: 6px 8px 6px calc(8px + var(--tree-indent));
   text-align: left;
 }
 
@@ -94,5 +95,5 @@ h2 {
 }
 
 .tree-node-children {
-  display: contents;
+  display: block;
 }
